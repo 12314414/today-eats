@@ -17,9 +17,16 @@ const DIFFICULTIES = ['简单', '中等', '困难'];
 interface RawDish {
   name?: unknown; description?: unknown; difficulty?: unknown; duration?: unknown;
   ingredients?: unknown; steps?: unknown; isSoup?: unknown;
+  calories?: unknown; protein?: unknown; fat?: unknown;
 }
 interface RawPlan {
   name?: unknown; tagline?: unknown; nutritionTip?: unknown; dishes?: unknown;
+  totalCalories?: unknown; totalProtein?: unknown; totalFat?: unknown;
+}
+
+function toNumber(v: unknown): number | undefined {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
 function extractJsonArray(text: string): unknown[] | null {
@@ -35,12 +42,8 @@ function extractJsonArray(text: string): unknown[] | null {
 
 function normalizePlans(raw: unknown) {
   if (!Array.isArray(raw)) return null;
-  const plans = (raw as RawPlan[]).slice(0, 3).map((p, i) => ({
-    id: i + 1,
-    name: String(p?.name ?? `方案${i + 1}`),
-    tagline: String(p?.tagline ?? ''),
-    nutritionTip: String(p?.nutritionTip ?? ''),
-    dishes: (Array.isArray(p?.dishes) ? (p.dishes as RawDish[]) : []).slice(0, 4).map((d) => ({
+  const plans = (raw as RawPlan[]).slice(0, 3).map((p, i) => {
+    const dishes = (Array.isArray(p?.dishes) ? (p.dishes as RawDish[]) : []).slice(0, 4).map((d) => ({
       name: String(d?.name ?? '未命名'),
       description: String(d?.description ?? ''),
       difficulty: DIFFICULTIES.includes(d?.difficulty as string) ? d.difficulty : '中等',
@@ -48,8 +51,21 @@ function normalizePlans(raw: unknown) {
       ingredients: Array.isArray(d?.ingredients) ? d.ingredients.map(String) : [],
       steps: Array.isArray(d?.steps) ? d.steps.map(String) : [],
       isSoup: !!d?.isSoup,
-    })),
-  })).filter((p) => p.dishes.length > 0);
+      calories: toNumber(d?.calories),
+      protein: toNumber(d?.protein),
+      fat: toNumber(d?.fat),
+    }));
+    return {
+      id: i + 1,
+      name: String(p?.name ?? `方案${i + 1}`),
+      tagline: String(p?.tagline ?? ''),
+      nutritionTip: String(p?.nutritionTip ?? ''),
+      dishes,
+      totalCalories: toNumber(p?.totalCalories) ?? dishes.reduce((s, d) => s + (d.calories ?? 0), 0),
+      totalProtein: toNumber(p?.totalProtein) ?? dishes.reduce((s, d) => s + (d.protein ?? 0), 0),
+      totalFat: toNumber(p?.totalFat) ?? dishes.reduce((s, d) => s + (d.fat ?? 0), 0),
+    };
+  }).filter((p) => p.dishes.length > 0);
   return plans.length > 0 ? plans : null;
 }
 
@@ -80,10 +96,10 @@ Deno.serve(async (req) => {
     '要求：\n' +
     '1. 三套方案风格差异化（如快手家常 / 营养进阶 / 宴客水准）；\n' +
     '2. 若某道菜的理想食材被排除，请用可用食材替代，并在 description 里说明替代建议；涉及疾病需限量的食材，在 steps 中标注建议用量；\n' +
-    '3. 每道菜给出：name（菜名）、description（一句话描述，含替代/限量建议）、difficulty（简单/中等/困难）、duration（如"15分钟"）、ingredients（所需食材调料清单，字符串数组）、steps（分步骤做法，字符串数组，每步一句话）、isSoup（汤为 true，其余 false）；\n' +
-    '4. 每套方案给出：name（方案名）、tagline（一句话卖点）、nutritionTip（针对所选疾病/体质的营养提示，无疾病则给普通健康提示）；\n' +
+    '3. 每道菜给出：name（菜名）、description（一句话描述，含替代/限量建议）、difficulty（简单/中等/困难）、duration（如"15分钟"）、ingredients（所需食材调料清单，字符串数组）、steps（分步骤做法，字符串数组，每步一句话）、isSoup（汤为 true，其余 false）、calories（本菜预估热量 kcal 整数）、protein（本菜预估蛋白质 g 整数）、fat（本菜预估脂肪 g 整数）；\n' +
+    '4. 每套方案给出：name（方案名）、tagline（一句话卖点）、nutritionTip（针对所选疾病/体质的营养提示，无疾病则给普通健康提示）、totalCalories（整套热量总和 kcal）、totalProtein（整套蛋白质总和 g）、totalFat（整套脂肪总和 g）；\n' +
     '5. 只输出一个 JSON 数组（3 个方案对象），不要输出任何其他文字。\n' +
-    '输出格式示例：[{"name":"方案一·快手家常","tagline":"...","nutritionTip":"...","dishes":[{"name":"番茄炒蛋","description":"...","difficulty":"简单","duration":"10分钟","ingredients":["番茄 2个","鸡蛋 3个"],"steps":["鸡蛋打散..."],"isSoup":false}]}]';
+    '输出格式示例：[{"name":"方案一·快手家常","tagline":"...","nutritionTip":"...","totalCalories":850,"totalProtein":45,"totalFat":35,"dishes":[{"name":"番茄炒蛋","description":"...","difficulty":"简单","duration":"10分钟","ingredients":["番茄 2个","鸡蛋 3个"],"steps":["鸡蛋打散..."],"isSoup":false,"calories":180,"protein":12,"fat":12}]}]';
 
   try {
     const resp = await fetch(DASHSCOPE_URL, {

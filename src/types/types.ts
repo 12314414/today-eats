@@ -6,6 +6,12 @@ export interface Dish {
   ingredients?: string[];
   steps?: string[];
   isSoup?: boolean;
+  /** 预估热量（kcal） */
+  calories?: number;
+  /** 预估蛋白质（g） */
+  protein?: number;
+  /** 预估脂肪（g） */
+  fat?: number;
 }
 
 export interface RecipePlan {
@@ -14,11 +20,19 @@ export interface RecipePlan {
   tagline: string;
   nutritionTip: string;
   dishes: Dish[];
+  /** 整套方案预估热量（kcal） */
+  totalCalories?: number;
+  /** 整套方案预估蛋白质（g） */
+  totalProtein?: number;
+  /** 整套方案预估脂肪（g） */
+  totalFat?: number;
 }
 
 export interface IngredientTag {
   name: string;
   category: string;
+  /** 预估重量（g） */
+  weight?: number;
   conflict?: boolean;
 }
 

@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, History, Loader2, Soup as SoupIcon } from 'lucide-react';
+import { ArrowLeft, History, Loader2, Soup as SoupIcon, Trash2, RotateCcw } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/EmptyState';
 import { useAuth } from '@/context/AuthContext';
-import { listHistory, type HistoryRecord } from '@/lib/db';
+import type { HistoryRecord } from '@/lib/db';
+import { listHistoryFor, deleteHistoryFor } from '@/lib/repo';
 
 interface HistoryDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 复用某条历史：把该记录的食材与方案填回首页 */
+  onReuse?: (record: HistoryRecord) => void;
 }
 
 function formatTime(iso: string) {
@@ -25,24 +29,41 @@ function summarize(record: HistoryRecord): string {
   return dishes.length > 0 ? dishes.join('、') : '菜谱方案';
 }
 
-export function HistoryDialog({ open, onOpenChange }: HistoryDialogProps) {
+export function HistoryDialog({ open, onOpenChange, onReuse }: HistoryDialogProps) {
   const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [detail, setDetail] = useState<HistoryRecord | null>(null);
 
-  useEffect(() => {
-    if (!open || !user) return;
-    setDetail(null);
+  const reload = () => {
     setLoading(true);
     setError(null);
-    listHistory(user.id).then(({ records, error }) => {
+    listHistoryFor(userId).then(({ records, error }) => {
       setRecords(records);
       setError(error);
       setLoading(false);
     });
-  }, [open, user]);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setDetail(null);
+    reload();
+  }, [open, userId]);
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('确定删除这条历史记录吗？')) return;
+    await deleteHistoryFor(userId, id);
+    setDetail(null);
+    reload();
+  };
+
+  const handleReuse = (record: HistoryRecord) => {
+    onReuse?.(record);
+    onOpenChange(false);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} maxWidth="max-w-lg">
@@ -51,12 +72,12 @@ export function HistoryDialog({ open, onOpenChange }: HistoryDialogProps) {
         <div>
           <button
             onClick={() => setDetail(null)}
-            className="mb-3 flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"
+            className="mb-3 flex items-center gap-1 text-sm text-muted-foreground active:text-primary"
           >
             <ArrowLeft className="h-4 w-4" />
             返回列表
           </button>
-          <h2 className="text-lg font-semibold">{formatTime(detail.created_at)} 的菜谱</h2>
+          <h2 className="pr-8 text-lg font-semibold">{formatTime(detail.created_at)} 的菜谱</h2>
 
           {/* 偏好摘要 */}
           <div className="mt-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground space-y-1">
@@ -106,11 +127,29 @@ export function HistoryDialog({ open, onOpenChange }: HistoryDialogProps) {
               </div>
             ))}
           </div>
+
+          {/* 操作按钮：复用 / 删除 */}
+          <div className="mt-5 flex gap-3">
+            <button
+              onClick={() => handleReuse(detail)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-sm font-medium text-primary-foreground active:opacity-90"
+            >
+              <RotateCcw className="h-4 w-4" />
+              照这套再来一次
+            </button>
+            <button
+              onClick={() => void handleDelete(detail.id)}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600 active:bg-red-100"
+            >
+              <Trash2 className="h-4 w-4" />
+              删除
+            </button>
+          </div>
         </div>
       ) : (
         /* ======== 列表视图 ======== */
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <h2 className="flex items-center gap-2 pr-8 text-lg font-semibold">
             <History className="h-5 w-5 text-primary" />
             历史菜谱
           </h2>
@@ -127,18 +166,32 @@ export function HistoryDialog({ open, onOpenChange }: HistoryDialogProps) {
                 请确认已在 Supabase SQL Editor 执行 supabase/schema.sql 建表。
               </p>
             ) : records.length === 0 ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">暂无历史菜谱</p>
+              <>
+                <EmptyState onAction={() => onOpenChange(false)} />
+                {!user && (
+                  <p className="pb-2 text-center text-xs text-muted-foreground">
+                    未登录时记录只保存在本机，登录后会自动同步到云端
+                  </p>
+                )}
+              </>
             ) : (
               <ul className="divide-y divide-border rounded-lg border border-border">
                 {records.map((r) => (
                   <li key={r.id}>
                     <button
                       onClick={() => setDetail(r)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-muted/50"
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition active:bg-muted/60"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-foreground">{summarize(r)}</div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">{formatTime(r.created_at)}</div>
+                        <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{formatTime(r.created_at)}</span>
+                          {r.synced === false && (
+                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">
+                              仅本机
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <span className="shrink-0 text-xs text-primary">查看详情</span>
                     </button>

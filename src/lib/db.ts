@@ -1,4 +1,4 @@
-// Supabase 数据访问层：用户偏好 + 历史记录
+// Supabase 数据访问层：用户偏好 + 历史记录（云端）
 import { supabase } from './supabase';
 import type { IngredientTag, RecipePlan } from '@/types/types';
 
@@ -21,16 +21,16 @@ export interface HistoryRecord {
   ingredients: IngredientTag[];
   plans: RecipePlan[];
   preferences: PreferencesSnapshot;
+  /** false 表示仅存在于本机、尚未上传云端 */
+  synced?: boolean;
 }
 
-/** 读取登录用户的自定义忌口与自定义疾病；无记录时返回 null */
-export async function loadPreferences(
-  userId: string
-): Promise<{ customDiets: string[]; customDiseases: CustomDisease[] } | null> {
+/** 读取登录用户的偏好；无记录时返回 null */
+export async function loadPreferences(userId: string): Promise<PreferencesSnapshot | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('user_preferences')
-    .select('custom_diets, custom_diseases')
+    .select('*')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) {
@@ -38,45 +38,75 @@ export async function loadPreferences(
     return null;
   }
   if (!data) return null;
+  const row = data as Record<string, unknown>;
   return {
-    customDiets: (data.custom_diets as string[]) ?? [],
-    customDiseases: (data.custom_diseases as CustomDisease[]) ?? [],
+    tastes: (row.tastes as string[]) ?? [],
+    diets: (row.diets as string[]) ?? [],
+    diseases: (row.diseases as string[]) ?? [],
+    customDiets: (row.custom_diets as string[]) ?? [],
+    customDiseases: (row.custom_diseases as CustomDisease[]) ?? [],
   };
 }
 
-/** 覆盖保存登录用户的自定义忌口与自定义疾病 */
+/** 覆盖保存登录用户的偏好 */
 export async function savePreferences(
   userId: string,
-  customDiets: string[],
-  customDiseases: CustomDisease[]
+  prefs: PreferencesSnapshot
 ): Promise<void> {
   if (!supabase) return;
+  const updatedAt = new Date().toISOString();
   const { error } = await supabase.from('user_preferences').upsert({
     user_id: userId,
-    custom_diets: customDiets,
-    custom_diseases: customDiseases,
-    updated_at: new Date().toISOString(),
+    tastes: prefs.tastes,
+    diets: prefs.diets,
+    diseases: prefs.diseases,
+    custom_diets: prefs.customDiets,
+    custom_diseases: prefs.customDiseases,
+    updated_at: updatedAt,
   });
-  if (error) console.warn('保存偏好失败:', error.message);
+  if (!error) return;
+
+  // 兼容旧表结构（没有 tastes/diets/diseases 列）：退回只同步自定义忌口
+  const fallback = await supabase.from('user_preferences').upsert({
+    user_id: userId,
+    custom_diets: prefs.customDiets,
+    custom_diseases: prefs.customDiseases,
+    updated_at: updatedAt,
+  });
+  if (fallback.error) console.warn('保存偏好失败:', fallback.error.message);
 }
 
-/** 生成成功后写入一条历史记录 */
+/** 写入一条云端历史记录；成功返回 true */
 export async function saveHistory(
   userId: string,
-  payload: { ingredients: IngredientTag[]; plans: RecipePlan[]; preferences: PreferencesSnapshot }
-): Promise<void> {
-  if (!supabase) return;
+  payload: {
+    id?: string;
+    ingredients: IngredientTag[];
+    plans: RecipePlan[];
+    preferences: PreferencesSnapshot;
+  }
+): Promise<boolean> {
+  if (!supabase) return false;
   const { error } = await supabase.from('recipe_history').insert({
+    ...(payload.id ? { id: payload.id } : {}),
     user_id: userId,
     ingredients: payload.ingredients,
     plans: payload.plans,
     preferences: payload.preferences,
   });
-  if (error) console.warn('保存历史记录失败:', error.message);
+  if (error) {
+    // 23505 = 主键冲突：说明这条记录之前已经传上去了，视为成功
+    if (error.code === '23505') return true;
+    console.warn('保存历史记录失败:', error.message);
+    return false;
+  }
+  return true;
 }
 
-/** 按时间倒序拉取当前用户的历史记录 */
-export async function listHistory(userId: string): Promise<{ records: HistoryRecord[]; error: string | null }> {
+/** 按时间倒序拉取当前用户的云端历史记录 */
+export async function listHistory(
+  userId: string
+): Promise<{ records: HistoryRecord[]; error: string | null }> {
   if (!supabase) return { records: [], error: '未配置 Supabase' };
   const { data, error } = await supabase
     .from('recipe_history')
@@ -85,4 +115,15 @@ export async function listHistory(userId: string): Promise<{ records: HistoryRec
     .order('created_at', { ascending: false });
   if (error) return { records: [], error: error.message };
   return { records: (data as HistoryRecord[]) ?? [], error: null };
+}
+
+/** 删除一条云端历史记录 */
+export async function deleteHistory(userId: string, id: string): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('recipe_history')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id);
+  if (error) console.warn('删除云端历史失败:', error.message);
 }
