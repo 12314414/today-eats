@@ -17,3 +17,26 @@ export function apiHeaders(): Record<string, string> {
   }
   return headers;
 }
+
+/**
+ * 带超时的 fetch：网络异常 / 超时统一抛出用户可读的错误文案，
+ * 由调用方 catch 后弹 Toast，避免页面白屏。
+ */
+export async function apiFetch(
+  path: '/api/recognize' | '/api/generate-recipes',
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(apiUrl(path), { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('请求超时了，网络开小差了，请稍后再试');
+    }
+    throw new Error('网络开小差了，请检查网络后重试');
+  } finally {
+    clearTimeout(timer);
+  }
+}
