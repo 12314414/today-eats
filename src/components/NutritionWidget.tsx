@@ -158,23 +158,15 @@ export function NutritionWidget({ calories = 0, protein = 0, fat = 0 }: Props) {
         )}
       </button>
 
-      {/* 遮罩层：展开时半透明黑，不遮挡上传区的视觉 */}
-      <div
-        onClick={handleClose}
-        className={cn(
-          'fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px] transition-opacity duration-300',
-          open ? 'opacity-100' : 'pointer-events-none opacity-0'
-        )}
-      />
+      {/* 遮罩层 + 抽屉：只有点击小方块后才挂载，杜绝刚进首页就露出 */}
+      {open && (
+        <>
+          <div
+            onClick={handleClose}
+            className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px]"
+          />
 
-      {/* 底部抽屉：自适应高度，max-h-[80dvh] 可滚动；关闭时完全移出屏幕 */}
-      <div
-        className={cn(
-          'fixed inset-x-0 bottom-0 z-[60] mx-auto max-h-[80dvh] max-w-3xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 ease-out',
-          open ? 'translate-y-0' : 'translate-y-full pointer-events-none'
-        )}
-        aria-hidden={!open}
-      >
+          <div className="fixed inset-x-0 bottom-0 z-[60] mx-auto max-h-[80dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white shadow-2xl">
         <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-black/15" />
 
         <div className="flex items-center justify-between px-5 pt-3">
@@ -275,7 +267,9 @@ export function NutritionWidget({ calories = 0, protein = 0, fat = 0 }: Props) {
             </p>
           )}
         </div>
-      </div>
+          </div>
+        </>
+      )}
     </>
   );
 }

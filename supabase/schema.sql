@@ -48,3 +48,47 @@ create policy "insert own history"
 
 create index if not exists recipe_history_user_created_idx
   on public.recipe_history (user_id, created_at desc);
+
+-- ============================================
+-- 3. 社区菜谱：所有登录用户可发布，匿名用户可浏览
+-- ============================================
+create table if not exists public.community_recipes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  author text not null,                          -- 脱敏昵称（邮箱前缀），禁止存完整邮箱
+  name text not null,
+  description text not null default '',         -- 不用 desc 关键字
+  ingredients jsonb not null default '[]'::jsonb,  -- string[]
+  steps jsonb not null default '[]'::jsonb,       -- string[]
+  created_at timestamptz not null default now()
+);
+
+create index if not exists community_recipes_created_idx
+  on public.community_recipes (created_at desc);
+
+alter table public.community_recipes enable row level security;
+
+-- 所有人（含匿名）可读
+create policy "community read"
+  on public.community_recipes for select
+  to anon, authenticated
+  using (true);
+
+-- 登录用户只能写自己的
+create policy "community insert own"
+  on public.community_recipes for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+-- 登录用户只能改自己的
+create policy "community update own"
+  on public.community_recipes for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- 登录用户只能删自己的
+create policy "community delete own"
+  on public.community_recipes for delete
+  to authenticated
+  using (auth.uid() = user_id);

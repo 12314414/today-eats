@@ -127,3 +127,60 @@ export async function deleteHistory(userId: string, id: string): Promise<void> {
     .eq('id', id);
   if (error) console.warn('删除云端历史失败:', error.message);
 }
+
+// ============================================
+// 社区菜谱（community_recipes）
+// ============================================
+
+export interface CommunityRecipe {
+  id: string;
+  user_id: string;
+  author: string;
+  name: string;
+  description: string;
+  ingredients: string[];
+  steps: string[];
+  created_at: string;
+}
+
+/** 拉取社区菜谱（按时间倒序，最新 50 条），关键词过滤在前端本地做 */
+export async function listCommunity(): Promise<{ recipes: CommunityRecipe[]; error: string | null }> {
+  if (!supabase) return { recipes: [], error: '未配置 Supabase' };
+  const { data, error } = await supabase
+    .from('community_recipes')
+    .select('id, user_id, author, name, description, ingredients, steps, created_at')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) return { recipes: [], error: error.message };
+  return { recipes: (data as CommunityRecipe[]) ?? [], error: null };
+}
+
+/** 发布一条社区菜谱，成功返回新记录 id */
+export async function publishCommunity(payload: {
+  user_id: string;
+  author: string;
+  name: string;
+  description: string;
+  ingredients: string[];
+  steps: string[];
+}): Promise<{ id: string | null; error: string | null }> {
+  if (!supabase) return { id: null, error: '未配置 Supabase' };
+  const { data, error } = await supabase
+    .from('community_recipes')
+    .insert(payload)
+    .select('id')
+    .single();
+  if (error) return { id: null, error: error.message };
+  return { id: (data as { id: string }).id, error: null };
+}
+
+/** 删除一条社区菜谱（仅作者本人） */
+export async function deleteCommunity(userId: string, id: string): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('community_recipes')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id);
+  if (error) console.warn('删除社区菜谱失败:', error.message);
+}
