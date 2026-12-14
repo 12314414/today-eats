@@ -37,7 +37,7 @@ function Chip({
         'inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm transition',
         active
           ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-          : 'border-input bg-white/80 text-foreground hover:border-primary'
+          : 'border-input bg-white/80 text-foreground active:border-primary'
       )}
     >
       {children}
@@ -48,7 +48,7 @@ function Chip({
             e.stopPropagation();
             onRemove();
           }}
-          className="ml-1 rounded-full p-0.5 hover:bg-black/10"
+          className="ml-1 rounded-full p-0.5 active:bg-black/10"
         >
           <X className="h-3 w-3" />
         </span>
@@ -157,7 +157,7 @@ export function PreferencePanel(props: PreferencePanelProps) {
           />
           <button
             onClick={addCustomDiet}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 flex items-center gap-1"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground active:opacity-90 flex items-center gap-1"
           >
             <Plus className="h-4 w-4" />
             添加忌口
@@ -218,12 +218,12 @@ export function PreferencePanel(props: PreferencePanelProps) {
             />
             <div className="flex items-center justify-between">
               {!isLoggedIn && (
-                <span className="text-xs text-amber-700">登录后可长期保存您的自定义设置</span>
+                <span className="text-xs text-amber-700">未登录也会保存在本机，登录后自动同步</span>
               )}
               <button
                 onClick={openConfirmAddDisease}
                 disabled={!customDiseaseName.trim() || !customDiseaseAvoid.trim()}
-                className="ml-auto rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50 hover:opacity-90"
+                className="ml-auto rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50 active:opacity-90"
               >
                 添加疾病
               </button>
@@ -246,7 +246,7 @@ export function PreferencePanel(props: PreferencePanelProps) {
                 </div>
                 <button
                   onClick={() => setCustomDiseases(customDiseases.filter((x) => x.name !== cd.name))}
-                  className="rounded-full p-1 text-muted-foreground hover:bg-rose-100 hover:text-rose-600"
+                  className="rounded-full p-1 text-muted-foreground active:bg-rose-100 active:text-rose-600"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -278,13 +278,13 @@ export function PreferencePanel(props: PreferencePanelProps) {
         <div className="mt-4 flex gap-2 justify-end">
           <button
             onClick={() => setConfirmDiseaseOpen(false)}
-            className="rounded-lg border border-input px-4 py-1.5 text-sm hover:bg-muted"
+            className="rounded-lg border border-input px-4 py-1.5 text-sm active:bg-muted"
           >
             取消
           </button>
           <button
             onClick={confirmAddDisease}
-            className="rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            className="rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground active:opacity-90"
           >
             确认添加
           </button>

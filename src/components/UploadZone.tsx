@@ -38,7 +38,7 @@ export function UploadZone({ uploaded, onUpload, previewUrl, generating, onGener
           <img src={previewUrl} alt="冰箱食材" className="h-64 w-full object-cover" />
           <button
             onClick={() => inputRef.current?.click()}
-            className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-sm text-white backdrop-blur-sm hover:bg-black/75"
+            className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-sm text-white backdrop-blur-sm active:bg-black/75"
           >
             <ArrowUpFromLine className="h-4 w-4" />
             更换照片
@@ -49,7 +49,7 @@ export function UploadZone({ uploaded, onUpload, previewUrl, generating, onGener
         <button
           onClick={onGenerate}
           disabled={generating}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-base font-medium text-primary-foreground shadow-md transition hover:opacity-90 disabled:opacity-70"
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-base font-medium text-primary-foreground shadow-md transition active:opacity-90 disabled:opacity-70"
         >
           {generating ? (
             <>
@@ -78,7 +78,7 @@ export function UploadZone({ uploaded, onUpload, previewUrl, generating, onGener
       onDrop={onDrop}
       className={cn(
         'cursor-pointer rounded-2xl border border-dashed bg-white px-6 py-14 text-center shadow-sm transition',
-        dragging ? 'border-primary' : 'border-black/10 hover:border-primary/60'
+        dragging ? 'border-primary' : 'border-black/10 active:border-primary/60'
       )}
     >
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">

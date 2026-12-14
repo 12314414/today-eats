@@ -15,7 +15,7 @@ export function DishCard({ dish, index, checked, onToggleCheck, onClickDetail }:
   return (
     <div
       className={cn(
-        'group relative rounded-xl border bg-white/90 p-4 transition hover:shadow-md cursor-pointer',
+        'group relative rounded-xl border bg-white/90 p-4 transition active:shadow-md cursor-pointer',
         checked && 'ring-2 ring-primary border-primary'
       )}
       onClick={onClickDetail}
@@ -30,7 +30,7 @@ export function DishCard({ dish, index, checked, onToggleCheck, onClickDetail }:
           }}
           className={cn(
             'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition',
-            checked ? 'border-primary bg-primary text-white' : 'border-gray-300 bg-white hover:border-primary'
+            checked ? 'border-primary bg-primary text-white' : 'border-gray-300 bg-white active:border-primary'
           )}
         >
           {checked && <Check className="h-3 w-3" strokeWidth={3} />}

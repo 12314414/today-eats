@@ -2,11 +2,21 @@ import { useState } from 'react';
 import { History, LogIn, LogOut, Loader2 } from 'lucide-react';
 import { ThemePicker } from '@/components/ThemePicker';
 import { HistoryDialog } from '@/components/HistoryDialog';
+import { NutritionWidget } from '@/components/NutritionWidget';
 import { Dialog } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import type { HistoryRecord } from '@/lib/db';
 
-export function Header() {
+interface HeaderProps {
+  calories?: number;
+  protein?: number;
+  fat?: number;
+  /** 复用某条历史记录（把食材与方案填回首页） */
+  onReuseHistory?: (record: HistoryRecord) => void;
+}
+
+export function Header({ calories = 0, protein = 0, fat = 0, onReuseHistory }: HeaderProps) {
   const { user, signIn, signUp, signOut } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -57,17 +67,20 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-white/40 bg-white/55 backdrop-blur-md">
       <div className="container max-w-3xl flex h-16 items-center justify-end gap-7">
+        <NutritionWidget calories={calories} protein={protein} fat={fat} />
         <ThemePicker />
+
+        {/* 历史记录：未登录读本机 SQLite，登录后合并云端 */}
+        <button
+          onClick={() => setHistoryOpen(true)}
+          className="flex items-center gap-1.5 text-sm text-[#4B433C] transition active:text-primary"
+        >
+          <History className="h-4 w-4" />
+          历史
+        </button>
 
         {user ? (
           <>
-            <button
-              onClick={() => setHistoryOpen(true)}
-              className="flex items-center gap-1.5 text-sm text-[#4B433C] transition hover:text-primary"
-            >
-              <History className="h-4 w-4" />
-              历史
-            </button>
             <span
               className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary"
               title={user.email}
@@ -76,7 +89,7 @@ export function Header() {
             </span>
             <button
               onClick={() => void signOut()}
-              className="flex items-center gap-1.5 text-sm text-[#4B433C] transition hover:text-primary"
+              className="flex items-center gap-1.5 text-sm text-[#4B433C] transition active:text-primary"
             >
               <LogOut className="h-4 w-4" />
               退出
@@ -85,7 +98,7 @@ export function Header() {
         ) : (
           <button
             onClick={openLogin}
-            className="flex items-center gap-1.5 text-sm text-[#4B433C] transition hover:text-primary"
+            className="flex items-center gap-1.5 text-sm text-[#4B433C] transition active:text-primary"
           >
             <LogIn className="h-4 w-4" />
             登录
@@ -95,7 +108,7 @@ export function Header() {
 
       {/* 登录 / 注册弹窗 */}
       <Dialog open={loginOpen} onOpenChange={setLoginOpen} maxWidth="max-w-sm">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between pr-8">
           <h2 className="text-lg font-semibold">{mode === 'login' ? '登录' : '注册'}</h2>
           <button
             onClick={() => {
@@ -103,7 +116,7 @@ export function Header() {
               setError('');
               setNotice('');
             }}
-            className="text-xs text-primary hover:underline"
+            className="text-xs text-primary active:underline"
           >
             {mode === 'login' ? '没有账号？去注册' : '已有账号？去登录'}
           </button>
@@ -139,7 +152,7 @@ export function Header() {
           <button
             onClick={() => void submit()}
             disabled={submitting || !isSupabaseConfigured}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2 text-sm font-medium text-primary-foreground active:opacity-90 disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {mode === 'login' ? '登录' : '注册'}
@@ -149,7 +162,7 @@ export function Header() {
       </Dialog>
 
       {/* 历史记录弹窗 */}
-      <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
+      <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} onReuse={onReuseHistory} />
     </header>
   );
 }

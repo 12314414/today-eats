@@ -67,7 +67,7 @@ export function CookingPlan({ plans, checkedDishes, onClearAll, onUncheck }: Coo
             {c.dish.name}
             <button
               onClick={() => onUncheck(c.planId, c.dish.name)}
-              className="ml-0.5 rounded-full p-0.5 hover:bg-primary/20"
+              className="ml-0.5 rounded-full p-0.5 active:bg-primary/20"
             >
               <X className="h-3 w-3" />
             </button>
@@ -80,14 +80,14 @@ export function CookingPlan({ plans, checkedDishes, onClearAll, onUncheck }: Coo
         <button
           onClick={() => setShowPlan(true)}
           disabled={count < 2}
-          className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground shadow-md hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
+          className="flex-1 rounded-xl bg-primary py-3 font-medium text-primary-foreground shadow-md active:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2"
         >
           <Sparkles className="h-5 w-5" />
           生成协同烹饪顺序
         </button>
         <button
           onClick={onClearAll}
-          className="rounded-lg border border-input px-4 py-3 text-sm hover:bg-muted"
+          className="rounded-lg border border-input px-4 py-3 text-sm active:bg-muted"
         >
           清空选择
         </button>

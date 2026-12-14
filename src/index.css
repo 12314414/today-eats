@@ -120,3 +120,22 @@ body::after {
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fade-in-up { animation: fadeInUp 0.4s ease-out; }
+
+/* 空状态：冒热气的动画 */
+@keyframes steamRise {
+  0% { opacity: 0; transform: translateY(6px) scaleX(0.9); }
+  35% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-16px) scaleX(1.2); }
+}
+.steam {
+  animation: steamRise 2.6s ease-in-out infinite;
+}
+
+/* 引导页横向滑动时隐藏滚动条 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -65,7 +65,7 @@ export function IngredientRecognize({ ingredients, onRemove, onAdd, onRegenerate
               <span className="text-xs text-muted-foreground"> {ing.category}</span>
               <button
                 onClick={() => onRemove(ing.name)}
-                className="ml-1 rounded-full p-0.5 hover:bg-black/10"
+                className="ml-1 rounded-full p-0.5 active:bg-black/10"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -82,26 +82,28 @@ export function IngredientRecognize({ ingredients, onRemove, onAdd, onRegenerate
         </div>
 
         {/* 手动添加 */}
-        <div className="mt-4 flex gap-2">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && add()}
-            placeholder="输入食材名称，如西红柿"
-            className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+        <div className="mt-4 space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && add()}
+              placeholder="输入食材名称，如西红柿"
+              className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-[88px] shrink-0 rounded-lg border border-input bg-background px-2 py-2.5 text-sm outline-none focus:ring-2 focus:ring-ring"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
           <button
             onClick={add}
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 flex items-center gap-1"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground active:opacity-90"
           >
             <Plus className="h-4 w-4" />
             添加
@@ -112,7 +114,7 @@ export function IngredientRecognize({ ingredients, onRemove, onAdd, onRegenerate
       {/* 重新生成 */}
       <button
         onClick={onRegenerate}
-        className="w-full rounded-xl bg-primary py-3 text-base font-medium text-primary-foreground shadow-md hover:opacity-90 flex items-center justify-center gap-2"
+        className="w-full rounded-xl bg-primary py-3 text-base font-medium text-primary-foreground shadow-md active:opacity-90 flex items-center justify-center gap-2"
       >
         <RefreshCw className="h-5 w-5" />
         基于最新食材重新生成菜单

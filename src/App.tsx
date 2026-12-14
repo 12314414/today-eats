@@ -8,9 +8,23 @@ import { PreferencePanel } from '@/components/PreferencePanel';
 import { IngredientRecognize } from '@/components/IngredientRecognize';
 import { RecipeSection } from '@/components/RecipeSection';
 import { CookingPlan } from '@/components/CookingPlan';
+import { Onboarding } from '@/components/Onboarding';
+import { ToastProvider, useToast } from '@/components/ui/toast';
+import { BottomNav, type TabKey } from '@/components/BottomNav';
+import { SearchPage } from '@/components/SearchPage';
+import { ProfilePage } from '@/components/ProfilePage';
 import type { IngredientTag, RecipePlan } from '@/types/types';
+import type { PreferencesSnapshot } from '@/lib/db';
 import { MOCK_PLANS, THEME_OPTIONS } from '@/data/mock';
-import { loadPreferences, savePreferences, saveHistory } from '@/lib/db';
+import { initLocalDb } from '@/lib/localdb';
+import {
+  EMPTY_PREFERENCES,
+  persistPreferences,
+  recordHistory,
+  restorePreferences,
+  syncPendingToCloud,
+  type HistoryPayload,
+} from '@/lib/repo';
 import { fileToCompressedDataUrl, recognizeIngredients } from '@/lib/recognize';
 import { generateRecipes } from '@/lib/generate';
 
@@ -44,6 +58,9 @@ function Hero() {
 }
 
 function AppInner() {
+  const toast = useToast();
+  // ========= 标签页状态 =========
+  const [tab, setTab] = useState<TabKey>('home');
   // ========= 上传状态 =========
   const [uploaded, setUploaded] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -60,37 +77,69 @@ function AppInner() {
   const isLoggedIn = !!user;
   const userId = user?.id ?? null;
 
-  // ========= 云端偏好同步 =========
-  // 登录后从云端加载自定义忌口/疾病；加载完成后，本地变更防抖写回云端
-  const prefsLoadedFor = useRef<string | null>(null);
+  // ========= 本地偏好 + 云端同步 =========
+  // 未登录：读写本地 SQLite；登录后：云端优先，并把本机未同步的历史补传
+  const [prefsReady, setPrefsReady] = useState(false);
+  const syncedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!userId) {
-      prefsLoadedFor.current = null;
-      return;
-    }
     let cancelled = false;
-    loadPreferences(userId).then((prefs) => {
-      if (cancelled) return;
-      if (prefs) {
-        setCustomDiets(prefs.customDiets);
-        setCustomDiseases(prefs.customDiseases);
+    syncedFor.current = null;
+
+    void (async () => {
+      try {
+        await initLocalDb();
+      } catch (err) {
+        console.warn('本地数据库初始化失败:', err);
       }
-      // 无论是否有历史记录，加载完成后才允许回写，避免用空数组覆盖云端
-      prefsLoadedFor.current = userId;
-    });
+
+      const prefs = await restorePreferences(userId).catch((err) => {
+        console.warn('恢复偏好失败:', err);
+        return EMPTY_PREFERENCES;
+      });
+      if (cancelled) return;
+
+      setSelectedTastes(prefs.tastes);
+      setSelectedDiets(prefs.diets);
+      setSelectedDiseases(prefs.diseases);
+      setCustomDiets(prefs.customDiets);
+      setCustomDiseases(prefs.customDiseases);
+      setPrefsReady(true);
+      syncedFor.current = userId;
+
+      if (userId) void syncPendingToCloud(userId);
+    })();
+
     return () => {
       cancelled = true;
     };
   }, [userId]);
 
+  // 偏好变更防抖落库：本地必写；已登录且云端已对齐时同步云端
   useEffect(() => {
-    if (!userId || prefsLoadedFor.current !== userId) return;
+    if (!prefsReady) return;
     const timer = setTimeout(() => {
-      void savePreferences(userId, customDiets, customDiseases);
-    }, 800);
+      const prefs: PreferencesSnapshot = {
+        tastes: selectedTastes,
+        diets: selectedDiets,
+        diseases: selectedDiseases,
+        customDiets,
+        customDiseases,
+      };
+      if (!userId || syncedFor.current === userId) {
+        void persistPreferences(userId, prefs);
+      }
+    }, 600);
     return () => clearTimeout(timer);
-  }, [userId, customDiets, customDiseases]);
+  }, [
+    prefsReady,
+    userId,
+    selectedTastes,
+    selectedDiets,
+    selectedDiseases,
+    customDiets,
+    customDiseases,
+  ]);
 
   // ========= 食材状态（真实识别结果，初始为空） =========
   const [ingredients, setIngredients] = useState<IngredientTag[]>([]);
@@ -105,6 +154,24 @@ function AppInner() {
   const [plans, setPlans] = useState<RecipePlan[]>(MOCK_PLANS);
   const [generateError, setGenerateError] = useState<string | null>(null);
 
+  // 估算今日营养：按「已勾选菜品」累加真实热量/蛋白质/脂肪
+  const selectedPlan = plans.find((p) => p.id === selectedPlanId);
+  const checkedNutrition = (() => {
+    if (!generated || !selectedPlan) return { calories: 0, protein: 0, fat: 0 };
+    let calories = 0;
+    let protein = 0;
+    let fat = 0;
+    for (const dish of selectedPlan.dishes) {
+      const key = `${selectedPlan.id}-${dish.name}`;
+      if (checkedDishes[key]) {
+        calories += dish.calories ?? 0;
+        protein += dish.protein ?? 0;
+        fat += dish.fat ?? 0;
+      }
+    }
+    return { calories, protein, fat };
+  })();
+
   // 上传图片：压缩 → 预览 → 调后端识别接口
   const runRecognize = async (dataUrl: string) => {
     setRecognizing(true);
@@ -116,8 +183,10 @@ function AppInner() {
         setRecognizeError('未检测到食材，可更换照片，或点击生成后手动添加食材标签');
       }
     } catch (e) {
+      const message = e instanceof Error ? e.message : '识别失败，请重试';
       setIngredients([]);
-      setRecognizeError(e instanceof Error ? e.message : '识别失败，请重试');
+      setRecognizeError(message);
+      toast.show(message, 'error');
     } finally {
       setRecognizing(false);
     }
@@ -126,11 +195,17 @@ function AppInner() {
   const handleUpload = (file: File) => {
     setUploaded(true);
     setGenerated(false);
-    void fileToCompressedDataUrl(file).then((dataUrl) => {
-      setPreviewUrl(dataUrl);
-      setImageDataUrl(dataUrl);
-      void runRecognize(dataUrl);
-    });
+    void fileToCompressedDataUrl(file)
+      .then((dataUrl) => {
+        setPreviewUrl(dataUrl);
+        setImageDataUrl(dataUrl);
+        void runRecognize(dataUrl);
+      })
+      .catch((e) => {
+        setUploaded(false);
+        setPreviewUrl(null);
+        toast.show(e instanceof Error ? e.message : '图片处理失败，请换一张试试', 'error');
+      });
   };
 
   const handleGenerate = async () => {
@@ -151,23 +226,24 @@ function AppInner() {
       setPlans(result);
       setSelectedPlanId(result[0]?.id ?? 1);
       setGenerated(true);
-      // 已登录用户：每次成功生成自动保存一条云端历史记录
-      if (userId) {
-        void saveHistory(userId, {
-          ingredients,
-          plans: result,
-          preferences: {
-            tastes: selectedTastes,
-            diets: selectedDiets,
-            diseases: selectedDiseases,
-            customDiets,
-            customDiseases,
-          },
-        });
-      }
+      // 先写本地 SQLite；已登录用户同一条记录再同步到 Supabase
+      const historyPayload: HistoryPayload = {
+        ingredients,
+        plans: result,
+        preferences: {
+          tastes: selectedTastes,
+          diets: selectedDiets,
+          diseases: selectedDiseases,
+          customDiets,
+          customDiseases,
+        },
+      };
+      void recordHistory(userId, historyPayload);
     } catch (e) {
+      const message = e instanceof Error ? e.message : '生成失败，请重试';
       setGenerated(true);
-      setGenerateError(e instanceof Error ? e.message : '生成失败，请重试');
+      setGenerateError(message);
+      toast.show(message, 'error');
     } finally {
       setGenerating(false);
     }
@@ -196,6 +272,31 @@ function AppInner() {
 
   const clearAllChecked = () => setCheckedDishes({});
 
+  // 复用某条历史：把它的食材、偏好、方案填回首页
+  const handleReuseHistory = useCallback((record: import('@/lib/db').HistoryRecord) => {
+    setTab('home');
+    setUploaded(true);
+    setRecognizing(false);
+    setRecognizeError(null);
+    setImageDataUrl(null);
+    setPreviewUrl(null);
+    setIngredients(record.ingredients ?? []);
+    if (record.plans?.length) {
+      setPlans(record.plans);
+      setSelectedPlanId(record.plans[0]?.id ?? 1);
+      setGenerated(true);
+      setGenerateError(null);
+    }
+    const p = record.preferences;
+    if (p) {
+      setSelectedTastes(p.tastes ?? []);
+      setSelectedDiets(p.diets ?? []);
+      setSelectedDiseases(p.diseases ?? []);
+      setCustomDiets(p.customDiets ?? []);
+      setCustomDiseases(p.customDiseases ?? []);
+    }
+  }, []);
+
   const dietExclude = [...selectedDiets, ...customDiets];
   const diseaseNames = [...selectedDiseases, ...customDiseases.map((d) => d.name)];
   const diseaseAvoid = customDiseases.flatMap((d) => d.avoid);
@@ -206,11 +307,33 @@ function AppInner() {
     customDiseases.length > 0;
 
   return (
-    <div className="min-h-screen">
-      <Header />
-      <Hero />
+    <div className="min-h-screen pb-16">
+      <Onboarding />
 
-      <main className="container max-w-3xl space-y-6 py-10">
+      {/* 搜索页 */}
+      {tab === 'search' && <SearchPage />}
+
+      {/* 我的页 */}
+      {tab === 'profile' && (
+        <ProfilePage
+          calories={checkedNutrition.calories}
+          protein={checkedNutrition.protein}
+          fat={checkedNutrition.fat}
+        />
+      )}
+
+      {/* 首页 */}
+      {tab === 'home' && (
+        <>
+          <Header
+            calories={checkedNutrition.calories}
+            protein={checkedNutrition.protein}
+            fat={checkedNutrition.fat}
+            onReuseHistory={handleReuseHistory}
+          />
+          <Hero />
+
+          <main className="container max-w-3xl space-y-6 py-10">
         {/* 上传区 */}
         <UploadZone
           uploaded={uploaded}
@@ -233,7 +356,7 @@ function AppInner() {
             {imageDataUrl && (
               <button
                 onClick={() => void runRecognize(imageDataUrl)}
-                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium hover:bg-amber-200"
+                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium active:bg-amber-200"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 重试
@@ -281,7 +404,7 @@ function AppInner() {
             <span>{generateError}</span>
             <button
               onClick={() => void handleGenerate()}
-              className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium hover:bg-amber-200"
+              className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium active:bg-amber-200"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               重试
@@ -344,7 +467,12 @@ function AppInner() {
             今天吃什么 · 让每一份食材都被好好对待
           </span>
         </footer>
-      </main>
+          </main>
+        </>
+      )}
+
+      {/* 底部导航 */}
+      <BottomNav active={tab} onChange={setTab} homeBadge={checkedNutrition.calories} />
     </div>
   );
 }
@@ -353,7 +481,9 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <AppInner />
+        <ToastProvider>
+          <AppInner />
+        </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
   );

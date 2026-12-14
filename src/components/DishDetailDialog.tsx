@@ -16,8 +16,8 @@ export function DishDetailDialog({ dish, isSoup, open, onOpenChange }: DishDetai
     <Dialog open={open} onOpenChange={onOpenChange} maxWidth="max-w-lg">
       {dish && (
         <>
-          <div className="mb-4 flex items-center gap-2">
-            {isSoup && <SoupIcon className="h-5 w-5 text-accent" />}
+          <div className="mb-4 flex items-center gap-2 pr-8">
+            {isSoup && <SoupIcon className="h-5 w-5 shrink-0 text-accent" />}
             <h3 className="text-xl font-bold">{dish.name}</h3>
           </div>
           <p className="mb-4 text-sm text-muted-foreground">{dish.description}</p>
